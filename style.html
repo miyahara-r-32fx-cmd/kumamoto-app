@@ -69,7 +69,7 @@
   --d-med1:250ms; --d-med2:300ms; --d-med4:400ms; --d-long2:500ms;
 
   --font:'Noto Sans JP','Roboto','Hiragino Kaku Gothic ProN','Yu Gothic',Meiryo,sans-serif;
-  --header-h:72px;
+  --header-h:80px;
 }
 
 /* ---- ページごとの色 ----
@@ -346,13 +346,13 @@ h1:focus, h2:focus{ outline:none; }
 .icon-btn:active{ transform:scale(.92); }
 /* メニューボタン：青いヘッダーの上でいちばん目立つように、クリーム色にする */
 .menu-btn{
-  width:64px; height:56px; border-radius:var(--r-l);
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  width:76px; height:64px; border-radius:var(--r-l);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
   background:var(--cream); color:var(--brand-dark);
   box-shadow:0 0 0 3px rgba(255,255,255,.35), var(--elev-1);
 }
-.menu-btn .icon{ width:28px; height:28px; stroke-width:2.6; }
-.menu-label{ font-size:11px; font-weight:700; letter-spacing:.06em; line-height:1; }
+.menu-btn .icon{ width:32px; height:32px; stroke-width:2.6; }
+.menu-label{ font-size:13px; font-weight:700; letter-spacing:.06em; line-height:1; }
 /* 開いた直後に、メニューボタンのまわりに波紋を3回出して気づきやすくする */
 @keyframes menu-hint{ 0%{ box-shadow:0 0 0 3px rgba(255,255,255,.35), 0 0 0 0 rgba(255,244,214,.85); } 100%{ box-shadow:0 0 0 3px rgba(255,255,255,.35), 0 0 0 16px rgba(255,244,214,0); } }
 body:not(.is-opening) .menu-btn{ animation:menu-hint 1.4s ease-out .3s 3; }
