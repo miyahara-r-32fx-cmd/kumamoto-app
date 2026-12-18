@@ -1,3 +1,4 @@
+<script>
 /* =========================================================
    共通ユーティリティ
 ========================================================= */
@@ -25,6 +26,39 @@ function formatDate_(iso){
   if (isNaN(d.getTime())) return '日時不明';
   return d.toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
+const WEEKDAYS_ = ['日', '月', '火', '水', '木', '金', '土'];
+/** 'yyyy-MM-dd' を「2026年11月3日（火）」の形にする。読めなければ空文字 */
+function formatIncidentDate_(ymd){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return m[1] + '年' + (+m[2]) + '月' + (+m[3]) + '日（' + WEEKDAYS_[d.getUTCDay()] + '）';
+}
+/** 「2026年11月3日（火） 17時台」のように、発生日と時間帯をまとめる（無ければ「記載なし」） */
+function formatIncident_(pin){
+  const parts = [formatIncidentDate_(pin.incidentDate), pin.incidentTime || ''].filter(Boolean);
+  return parts.length ? parts.join(' ') : '記載なし';
+}
+const NO_DETAIL_TEXT = '（詳細の記載はありません）';
+/** ランキングなどに出す短い説明：文章があればそれ、無ければ日付・天候 */
+function pinSummary_(pin){
+  if (pin.detail && pin.detail !== NO_DETAIL_TEXT) return pin.detail;
+  const parts = [formatIncidentDate_(pin.incidentDate), pin.weather || ''].filter(Boolean);
+  return parts.length ? parts.join('・') : NO_DETAIL_TEXT;
+}
+/** 今日の日付（日本時間）を 'yyyy-MM-dd' で返す */
+function todayJst_(){
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const g = (t) => parts.find(x => x.type === t).value;
+  return g('year') + '-' + g('month') + '-' + g('day');
+}
+/** 'yyyy-MM-dd' から n 日前の日付を返す */
+function daysBefore_(ymd, n){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] - n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
 // Lucide アイコン（index.html のスプライトを参照）
 function ic(name, cls){
   return '<svg class="icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -58,37 +92,17 @@ function getClientId(){
   return id;
 }
 
-// サーバー（server.js）の API を呼び出すためのラッパー
-//   callApi('getPins') / callApi('addPin', pinData, clientId) / callApi('votePin', id)
-//   callApi('deletePin', id, ownerToken) / callApi('getQuizData')
-// エラー時は、サーバーが返した日本語のメッセージを持つ Error を投げる。
-const API_ROUTES = {
-  getPins:     () => ({ method: 'GET',    url: '/api/pins' }),
-  addPin:      (pin, clientId) => ({ method: 'POST', url: '/api/pins', body: { pin: pin, clientId: clientId } }),
-  votePin:     (id) => ({ method: 'POST',   url: '/api/pins/' + encodeURIComponent(id) + '/vote' }),
-  deletePin:   (id, token) => ({ method: 'DELETE', url: '/api/pins/' + encodeURIComponent(id), headers: { 'X-Owner-Token': token || '' } }),
-  getQuizData: () => ({ method: 'GET',    url: '/api/quiz' })
-};
-async function callApi(fnName){
-  const build = API_ROUTES[fnName];
-  if (!build) throw new Error('未対応の操作です: ' + fnName);
-  const req = build.apply(null, Array.prototype.slice.call(arguments, 1));
-  const headers = Object.assign({ 'Accept': 'application/json' }, req.headers || {});
-  const init = { method: req.method, headers: headers, cache: 'no-store' };
-  if (req.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(req.body); }
-
-  let res;
-  try {
-    res = await fetch(req.url, init);
-  } catch (e) {
-    throw new Error('サーバーに接続できませんでした。通信状況を確認して、もう一度お試しください。');
-  }
-  let data = null;
-  try { data = await res.json(); } catch (e) { /* JSON 以外の応答 */ }
-  if (!res.ok || !data || data.ok === false) {
-    throw new Error((data && data.error) || ('サーバーでエラーが発生しました（' + res.status + '）。'));
-  }
-  return data.data;          // サーバーは { ok: true, data: 結果 } の形で返す
+// google.script.run を Promise で扱うためのラッパー
+function gas(fnName){
+  const args = Array.prototype.slice.call(arguments, 1);
+  return new Promise((resolve, reject) => {
+    if (!(window.google && google.script && google.script.run)) {
+      reject(new Error('GASのウェブアプリとして開いてください。'));
+      return;
+    }
+    const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    runner[fnName].apply(runner, args);
+  });
 }
 
 function countTo(el, to){
@@ -192,9 +206,11 @@ const VIEW_TITLES = {
   'view-map': '投稿する',
   'view-rules': '交通ルール',
   'view-quiz': 'クイズ',
-  'view-oxgame': '◯✕ゲーム'
+  'view-oxgame': '◯✕ゲーム',
+  'view-survey': 'アンケート'
 };
 let currentTarget = 'view-public-map';
+htmlEl.setAttribute('data-view', currentTarget);   // ページごとの色（CSS の html[data-view] で指定）
 
 function setInert(on){
   ['#main', '#site-header', '#site-footer', '.skip-link', '#to-top', '#fab-post'].forEach(sel => { const e = $(sel); if (e) e.inert = on; });
@@ -229,8 +245,10 @@ let viewToken = 0;
 function showView(id){
   const target = document.getElementById(id);
   if (!target) return;
+  exitMapFs_();
   closeSheet(true);
   currentTarget = id;
+  htmlEl.setAttribute('data-view', id);
   navLinks.forEach(l => {
     if (l.dataset.target === id) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current');
   });
@@ -262,13 +280,13 @@ navLinks.forEach(link => link.addEventListener('click', () => {
   if (id === currentTarget) { menuBtn.focus(); return; }
   showView(id);
 }));
-// ページ内リンク（#...）は JS で処理する（URL に #main などが付かないようにする）
+// GAS のウェブアプリ内では、ページ内リンク（#...）が画面全体の移動になってしまうことがあるため、JS で処理する
 $('.skip-link').addEventListener('click', (e) => { e.preventDefault(); $('#main').focus(); });
 $('#brand-link').addEventListener('click', (e) => {
   e.preventDefault();
   if (currentTarget !== 'view-public-map') showView('view-public-map'); else window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
 });
-// 外部リンク（地図の著作権表示など）は、アプリが切り替わらないよう別タブで開く
+// <base target="_top"> のままだと外部リンク（地図の著作権表示など）がアプリごと切り替わってしまうため、別タブで開く
 document.addEventListener('click', (e) => {
   const a = e.target.closest && e.target.closest('a[href^="http"]');
   if (a && !a.getAttribute('target')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
@@ -352,20 +370,26 @@ toTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: pre
 })();
 
 /* =========================================================
-   マップ（サーバーの API で投稿ピンを保存・読み込み）
+   マップ（google.script.run でスプレッドシートと通信）
 ========================================================= */
+// 種類ごとの色（color=ピン・丸の色 / ink=文字に使う濃い色 / on=色の上に置く文字・アイコンの色 / tint=ごく淡い背景）
+// 絞り込みボタン・ピン・凡例・ピンの詳細は、すべてこの1か所の色を使います（色と見た目を対応させるため）
 const CATEGORY_META = {
-  '事故多発':    { color: '#BA1A1A', label: '事故多発エリア',     short: '事' },
-  '見通し不良':  { color: '#B04A00', label: '見通し不良',         short: '見' },
-  '段差・悪路':  { color: '#7A5900', label: '段差・悪路',         short: '段' },
-  '違法駐輪':    { color: '#6D3AC2', label: '違法駐輪・通行妨害', short: '駐' },
-  'その他':      { color: '#5F6368', label: 'その他',             short: '他' }
+  '事故多発':    { color: '#D93636', ink: '#A61B1B', on: '#FFFFFF', tint: '#FDEBEB', icon: 'triangle-alert', label: '事故多発エリア',     short: '事' },
+  '見通し不良':  { color: '#ED9B27', ink: '#8F5200', on: '#3D2400', tint: '#FFF1DB', icon: 'eye-off',        label: '見通し不良',         short: '見' },
+  '段差・悪路':  { color: '#F2C200', ink: '#6B5200', on: '#3A2F00', tint: '#FFF7CC', icon: 'construction',   label: '段差・悪路',         short: '段' },
+  '違法駐輪':    { color: '#8060E9', ink: '#5B3FC7', on: '#FFFFFF', tint: '#F0ECFD', icon: 'ban',            label: '違法駐輪・通行妨害', short: '駐' },
+  'その他':      { color: '#6B7785', ink: '#454F5C', on: '#FFFFFF', tint: '#EEF1F4', icon: 'ellipsis',       label: 'その他',             short: '他' }
 };
+/** CSS変数（--c / --ink / --on / --tint）をまとめて返す */
+function catVars_(m){ return '--c:' + m.color + ';--ink:' + m.ink + ';--on:' + m.on + ';--tint:' + m.tint; }
+/** 色つきの丸＋アイコン（絞り込み・凡例・詳細で共通） */
+function glyphHtml_(m){ return '<span class="glyph" aria-hidden="true" style="' + catVars_(m) + '">' + ic(m.icon) + '</span>'; }
 const CATEGORY_ORDER = ['事故多発', '見通し不良', '段差・悪路', '違法駐輪', 'その他'];
 const KUMAMOTO_CITY_HALL = [32.8032, 130.7079];
 const PIN_PATH = 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0';
 
-// 実データはサーバー側（データベース）が正。ここは表示用のコピー
+// 実データはスプレッドシート側が正。ここは表示用のコピー
 const state = {
   pins: {},            // id -> pin
   sig: '',             // 前回取得時の内容（変化検知用）
@@ -464,33 +488,38 @@ function ensureEditMap(){
 
   editMap.on('click', (e) => {
     closeSheet(true);
-    state.pendingLatLng = e.latlng;
-    $('#coord-text').textContent = '選んだ場所: 緯度 ' + e.latlng.lat.toFixed(5) + ' / 経度 ' + e.latlng.lng.toFixed(5);
-    const coord = $('#coord-readout');
-    coord.classList.add('is-set');
-    coord.classList.remove('pop'); void coord.offsetWidth; coord.classList.add('pop');
-    $('#btn-submit-pin').disabled = false;
-
-    if (pendingMarker) editMap.removeLayer(pendingMarker);
-    pendingMarker = L.marker(e.latlng, {
-      icon: L.divIcon({
-        className: 'pending-pin-icon',
-        html: '<div class="pending-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + PIN_PATH + '"/><circle cx="12" cy="10" r="3.6"/></svg></div>',
-        iconSize: [44, 44],
-        iconAnchor: [22, 40]
-      }),
-      interactive: false, keyboard: false
-    }).addTo(editMap);
-    updateSteps();
-    updateFab();
+    setPendingLocation_(e.latlng);
   });
   renderPins();
+}
+
+/** 投稿する場所（ピン）を決める。地図をタップしたときと、検索結果を選んだときの両方で使う */
+function setPendingLocation_(latlng){
+  state.pendingLatLng = latlng;
+  $('#coord-text').textContent = '選んだ場所: 緯度 ' + latlng.lat.toFixed(5) + ' / 経度 ' + latlng.lng.toFixed(5);
+  const coord = $('#coord-readout');
+  coord.classList.add('is-set');
+  coord.classList.remove('pop'); void coord.offsetWidth; coord.classList.add('pop');
+  $('#btn-submit-pin').disabled = false;
+
+  if (pendingMarker) editMap.removeLayer(pendingMarker);
+  pendingMarker = L.marker(latlng, {
+    icon: L.divIcon({
+      className: 'pending-pin-icon',
+      html: '<div class="pending-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + PIN_PATH + '"/><circle cx="12" cy="10" r="3.6"/></svg></div>',
+      iconSize: [44, 44],
+      iconAnchor: [22, 40]
+    }),
+    interactive: false, keyboard: false
+  }).addTo(editMap);
+  updateSteps();
+  updateFab();
 }
 
 /* ---------- ピン（Lucide の map-pin 形） ---------- */
 function pinHtml_(pin, isNew, delay){
   const m = metaOf(pin), s = pinSize(pin);
-  return '<span class="map-pin' + (isNew ? ' pin-new' : '') + '" style="--c:' + m.color + ';--s:' + s.toFixed(1) + 'px;--d:' + delay + 'ms">'
+  return '<span class="map-pin' + (isNew ? ' pin-new' : '') + '" style="' + catVars_(m) + ';--s:' + s.toFixed(1) + 'px;--d:' + delay + 'ms">'
     + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + PIN_PATH + '"/><circle cx="12" cy="10" r="4.4"/></svg>'
     + '<span class="map-pin-glyph" aria-hidden="true">' + m.short + '</span></span>';
 }
@@ -552,8 +581,9 @@ async function fetchPins(manual, opts){
 
   fetching = (async () => {
     try {
-      const list = await callApi('getPins');
-      const sig = JSON.stringify(list.map(p => [p.id, p.votes]));
+      const list = await gas('getPins');
+      // 内容が1つでも変わっていれば再描画する（シートで行を消した・書き換えた場合も反映される）
+      const sig = JSON.stringify(list.map(p => [p.id, p.votes, p.lat, p.lng, p.category, p.detail, p.incidentDate, p.incidentTime, p.weather]));
       if (manual || sig !== state.sig || !state.firstLoaded) {
         state.pins = {};
         list.forEach(p => { state.pins[p.id] = p; });
@@ -586,10 +616,11 @@ async function fetchPins(manual, opts){
     const meta = CATEGORY_META[cat];
     const label = document.createElement('label');
     label.className = 'filter-item on';
+    label.style.cssText = catVars_(meta);
     label.innerHTML =
       '<input type="checkbox" checked>' +
       '<span class="filter-box">' + ic('check') + '</span>' +
-      '<span class="glyph" style="--c:' + meta.color + '" aria-hidden="true">' + meta.short + '</span>' +
+      glyphHtml_(meta) +
       '<span class="filter-name">' + escapeHtml_(meta.label) + '</span>' +
       '<span class="filter-count" data-count="' + escapeHtml_(cat) + '">0件</span>';
     label.querySelector('input').addEventListener('change', (e) => {
@@ -613,6 +644,15 @@ function renderStats(){
     if (el) el.textContent = counts[c] + '件';
   });
 
+  // 件数カードの下の、種類ごとの割合バー（見た目だけの表示）
+  const statBar = $('#stat-bar');
+  if (statBar) {
+    statBar.classList.toggle('is-empty', pins.length === 0);
+    statBar.innerHTML = CATEGORY_ORDER.filter(c => counts[c] > 0).map(c =>
+      '<i style="flex:' + counts[c] + ';background:' + CATEGORY_META[c].color + '" title="' + escapeHtml_(CATEGORY_META[c].label) + ' ' + counts[c] + '件"></i>'
+    ).join('');
+  }
+
   const top = pins.filter(p => (p.votes || 0) > 0)
     .sort((a, b) => (b.votes - a.votes) || (new Date(b.postedAt) - new Date(a.postedAt)))
     .slice(0, 5);
@@ -630,7 +670,7 @@ function renderStats(){
     b.style.setProperty('--i', i);
     b.innerHTML =
       '<span class="rank-no">' + (i + 1) + '</span>' +
-      '<span class="rank-text">' + escapeHtml_(metaOf(pin).label) + '：' + escapeHtml_(pin.detail) + '</span>' +
+      '<span class="rank-text">' + escapeHtml_(metaOf(pin).label) + '：' + escapeHtml_(pinSummary_(pin)) + '</span>' +
       '<span class="rank-votes">' + pin.votes + '票</span>';
     b.addEventListener('click', () => focusPublicPin(pin.id));
     li.appendChild(b);
@@ -662,9 +702,11 @@ const btnDeletePin = $('#btn-delete-pin');
 function fillSheet(pin){
   const meta = metaOf(pin);
   const tag = $('#sheet-tag');
-  tag.style.setProperty('--c', meta.color);
-  tag.innerHTML = '<span class="glyph" aria-hidden="true" style="--c:' + meta.color + '">' + meta.short + '</span>' + escapeHtml_(meta.label);
+  tag.style.cssText = catVars_(meta);
+  tag.innerHTML = glyphHtml_(meta) + escapeHtml_(meta.label);
   $('#sheet-text').textContent = pin.detail;
+  $('#sheet-incident').textContent = formatIncident_(pin);
+  $('#sheet-weather').textContent = pin.weather || '記載なし';
   $('#sheet-date').textContent = formatDate_(pin.postedAt);
   $('#sheet-coord').textContent = pin.lat.toFixed(5) + ', ' + pin.lng.toFixed(5);
   updateVoteButton_(pin);
@@ -787,7 +829,7 @@ async function votePin(id){
   setTimeout(() => btnVotePin.classList.remove('burst-go'), 800);
 
   try {
-    pin.votes = await callApi('votePin', id);
+    pin.votes = await gas('votePin', id);
     refreshPinViews(id);
   } catch (err) {
     pin.votes = Math.max(0, (pin.votes || 1) - 1);
@@ -826,7 +868,7 @@ $('#btn-delete-ok').addEventListener('click', async () => {
   const okBtn = $('#btn-delete-ok');
   okBtn.disabled = true;
   try {
-    const ok = await callApi('deletePin', id, tokens[id] || '');
+    const ok = await gas('deletePin', id, tokens[id] || '');
     if (ok) {
       delete state.pins[id];
       delete tokens[id];
@@ -863,9 +905,91 @@ function setSubmitStatus(text, kind){
   submitStatus.className = 'status-line' + (kind ? ' ' + kind : '');
 }
 
+// ---- 発生した日付・時間帯・天候（必須）と、詳しい内容（任意）----
+const inputDate = $('#input-date');
+const inputTime = $('#input-time');
+const dateField = $('#date-field');
+const timeField = $('#time-field');
+const weatherField = $('#weather-field');
+const quickBtns = $$('.quick-dates .chip-btn');
+const WEATHER_VALUES = ['晴れ', 'くもり', '雨', '雪', '霧', 'わからない'];   // Code.gs の WEATHER_OPTIONS と同じ
+
+function selectedWeather_(){
+  const r = weatherField.querySelector('input[name="weather"]:checked');
+  return r ? r.value : '';
+}
+
+/** 入力欄（.tf）やラジオのまとまり（fieldset）にエラー表示を付け外しする */
+function setInvalid_(box, errEl, msg, shake, control){
+  box.classList.toggle('is-invalid', !!msg);
+  if (control) control.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  errEl.hidden = !msg;
+  errEl.textContent = msg || '';
+  if (msg && shake) {
+    box.classList.remove('is-shake'); void box.offsetWidth; box.classList.add('is-shake');
+  }
+}
+
+/** それぞれの項目に問題があれば、その説明を返す（問題なければ空文字） */
+function dateProblem_(){
+  const v = inputDate.value;
+  if (!v) return '発生した日付を選んでください。';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return '日付の形式が正しくありません。カレンダーから選び直してください。';
+  if (v > todayJst_()) return '未来の日付は選べません。';
+  if (v < '2000-01-01') return '日付が古すぎます。カレンダーから選び直してください。';
+  return '';
+}
+function timeProblem_(){ return inputTime.value ? '' : '時間帯を選んでください。'; }
+function weatherProblem_(){ return WEATHER_VALUES.indexOf(selectedWeather_()) !== -1 ? '' : '天候を選んでください。'; }
+
+function showDateError_(shake){ setInvalid_(dateField, $('#date-error'), dateProblem_(), shake, inputDate); }
+function showTimeError_(shake){ setInvalid_(timeField, $('#time-error'), timeProblem_(), shake, inputTime); }
+function showWeatherError_(shake){ setInvalid_(weatherField, $('#weather-error'), weatherProblem_(), shake); }
+
+/** 3項目をまとめて確認し、エラーを表示する。直すべき最初の入力欄を返す（すべて正しければ null） */
+function validateIncident_(shake){
+  const dp = dateProblem_(), tp = timeProblem_(), wp = weatherProblem_();
+  showDateError_(shake && !!dp); showTimeError_(shake && !!tp); showWeatherError_(shake && !!wp);
+  if (dp) return inputDate;
+  if (tp) return inputTime;
+  if (wp) return weatherField.querySelector('input[name="weather"]');
+  return null;
+}
+function clearIncidentErrors_(){
+  setInvalid_(dateField, $('#date-error'), '', false, inputDate);
+  setInvalid_(timeField, $('#time-error'), '', false, inputTime);
+  setInvalid_(weatherField, $('#weather-error'), '', false);
+}
+
+// 日付ピッカー：今日より後は選べない。入力欄のどこを押してもカレンダーを開く
+inputDate.max = todayJst_();
+inputDate.min = '2000-01-01';
+inputDate.addEventListener('click', () => { try { if (inputDate.showPicker) inputDate.showPicker(); } catch (e) { /* 開けない環境では標準の操作に任せる */ } });
+function syncQuickBtns_(){
+  const today = todayJst_();
+  quickBtns.forEach(b => b.classList.toggle('is-on', !!inputDate.value && inputDate.value === daysBefore_(today, Number(b.dataset.quick))));
+}
+quickBtns.forEach(b => b.addEventListener('click', () => {
+  inputDate.value = daysBefore_(todayJst_(), Number(b.dataset.quick));
+  inputDate.dispatchEvent(new Event('input', { bubbles: true }));
+  inputDate.dispatchEvent(new Event('change', { bubbles: true }));
+}));
+function onIncidentChange_(){
+  syncQuickBtns_();
+  updateSteps();
+  if (!hasIncidentProblem_()) { if (submitStatus.classList.contains('error')) setSubmitStatus(''); }
+}
+/** エラー表示を変えずに、3項目がそろっているかだけ調べる */
+function hasIncidentProblem_(){ return !!(dateProblem_() || timeProblem_() || weatherProblem_()); }
+
+inputDate.addEventListener('input', onIncidentChange_);
+inputDate.addEventListener('change', () => { if (dateField.classList.contains('is-invalid') || inputDate.value) showDateError_(false); onIncidentChange_(); });
+inputTime.addEventListener('change', () => { showTimeError_(false); onIncidentChange_(); });
+weatherField.addEventListener('change', () => { showWeatherError_(false); onIncidentChange_(); });
+
 function updateSteps(done3){
   const has1 = !!state.pendingLatLng;
-  const has2 = has1 && inputDetail.value.trim().length > 0;
+  const has2 = has1 && !hasIncidentProblem_();
   $$('#steps li').forEach(li => {
     const n = li.dataset.step;
     li.classList.toggle('done', !!done3 || (n === '1' && has1) || (n === '2' && has2));
@@ -873,10 +997,10 @@ function updateSteps(done3){
 }
 inputDetail.addEventListener('input', () => {
   $('#detail-count').textContent = inputDetail.value.length + ' / 200';
-  updateSteps();
 });
 
 function updateFab(){
+  syncFsBar_();
   const show = !!state.pendingLatLng && currentTarget === 'view-map' && !sheet.classList.contains('open');
   fabPost.classList.toggle('show', show);
 }
@@ -888,10 +1012,21 @@ fabPost.addEventListener('click', () => {
 btnSubmitPin.addEventListener('click', async () => {
   if (!state.pendingLatLng) return;
 
+  // 日付・時間帯・天候が選ばれていないときは投稿できない（詳しい内容は書かなくてもよい）
+  const firstBad = validateIncident_(true);
+  if (firstBad) {
+    setSubmitStatus('日付・時間帯・天候を選ぶと投稿できます。', 'error');
+    firstBad.focus();
+    return;
+  }
+
   const pinData = {
     lat: state.pendingLatLng.lat,
     lng: state.pendingLatLng.lng,
     category: inputCategory.value,
+    incidentDate: inputDate.value,
+    incidentTime: inputTime.value,
+    weather: selectedWeather_(),
     detail: inputDetail.value.trim()
   };
 
@@ -900,7 +1035,7 @@ btnSubmitPin.addEventListener('click', async () => {
   setSubmitStatus('投稿を保存しています…');
 
   try {
-    const saved = await callApi('addPin', pinData, getClientId());
+    const saved = await gas('addPin', pinData, getClientId());
 
     // 削除用の鍵は、投稿した端末にだけ保存する
     const tokens = getTokens();
@@ -917,7 +1052,14 @@ btnSubmitPin.addEventListener('click', async () => {
 
     updateSteps(true);
     setTimeout(() => updateSteps(false), 2200);
+    // 次の投稿のために入力欄を空に戻す
+    inputDate.value = '';
+    inputTime.value = '';
+    const checked = weatherField.querySelector('input[name="weather"]:checked');
+    if (checked) checked.checked = false;
     inputDetail.value = '';
+    clearIncidentErrors_();
+    syncQuickBtns_();
     $('#detail-count').textContent = '0 / 200';
     $('#coord-text').textContent = '地図をタップすると座標が表示されます';
     $('#coord-readout').classList.remove('is-set');
@@ -936,8 +1078,247 @@ btnSubmitPin.addEventListener('click', async () => {
 (function renderEditLegend(){
   $('#edit-legend').innerHTML = CATEGORY_ORDER.map(cat => {
     const m = CATEGORY_META[cat];
-    return '<li><span class="glyph" aria-hidden="true" style="--c:' + m.color + '">' + m.short + '</span>' + escapeHtml_(m.label) + '</li>';
+    return '<li>' + glyphHtml_(m) + escapeHtml_(m.label) + '</li>';
   }).join('');
+})();
+
+/* =========================================================
+   地図の道具：① 場所の検索  ② 全画面表示
+   ・検索は、国土地理院の「地名・住所検索」と OpenStreetMap の Nominatim（施設名に強い）を
+     あわせて使います。どちらも無料で、登録やキーは要りません。
+   ・全画面は、地図を画面いっぱいに広げるだけの表示切り替えです（スマホ向け）。
+========================================================= */
+const GSI_SEARCH_URL = 'https://msearch.gsi.go.jp/address-search/AddressSearch?q=';
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=jp&accept-language=ja&viewbox=129.9,33.3,131.4,32.0&q=';
+const KUMAMOTO_BOX = { s: 32.0, n: 33.3, w: 129.9, e: 131.4 };   // 熊本県のおおよその範囲
+const SEARCH_MAX_RESULTS = 6;
+
+function inKumamoto_(lat, lng){
+  return lat >= KUMAMOTO_BOX.s && lat <= KUMAMOTO_BOX.n && lng >= KUMAMOTO_BOX.w && lng <= KUMAMOTO_BOX.e;
+}
+function distToCenter_(lat, lng){
+  const dy = lat - KUMAMOTO_CITY_HALL[0];
+  const dx = (lng - KUMAMOTO_CITY_HALL[1]) * Math.cos(KUMAMOTO_CITY_HALL[0] * Math.PI / 180);
+  return dx * dx + dy * dy;
+}
+function sleep_(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+async function fetchJson_(url, timeoutMs){
+  const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctl) ctl.abort(); }, timeoutMs || 8000);
+  try {
+    const res = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(timer); }
+}
+
+/** 国土地理院：住所・地名 */
+async function gsiSearch_(q){
+  const arr = await fetchJson_(GSI_SEARCH_URL + encodeURIComponent(q));
+  return (Array.isArray(arr) ? arr : []).map(f => {
+    const c = f && f.geometry && f.geometry.coordinates;
+    const title = f && f.properties && f.properties.title;
+    if (!c || !title) return null;
+    return { name: String(title), sub: '住所・地名', lat: Number(c[1]), lng: Number(c[0]) };
+  }).filter(Boolean);
+}
+/** OpenStreetMap Nominatim：施設名・駅・店など */
+async function nominatimSearch_(q){
+  const arr = await fetchJson_(NOMINATIM_URL + encodeURIComponent(q));
+  return (Array.isArray(arr) ? arr : []).map(r => {
+    const parts = String(r.display_name || '').split(', ').filter(x => x && x !== '日本' && !/^\d{3}-?\d{4}$/.test(x));
+    const name = String(r.name || parts[0] || '');
+    if (!name) return null;
+    const sub = parts.length > 1 ? parts.slice(1).slice(-3).reverse().join('') : '';
+    return { name: name, sub: sub, lat: Number(r.lat), lng: Number(r.lon) };
+  }).filter(Boolean);
+}
+
+async function searchOnce_(q, nominatimQ){
+  const [g, n] = await Promise.allSettled([gsiSearch_(q), nominatimSearch_(nominatimQ || q)]);
+  if (g.status === 'rejected' && n.status === 'rejected') throw new Error('network');
+  return (g.status === 'fulfilled' ? g.value : []).concat(n.status === 'fulfilled' ? n.value : []);
+}
+
+/** 候補を、熊本県の中を先に・熊本市役所に近い順にそろえる */
+function rankResults_(list){
+  const seen = new Set(), out = [];
+  list.forEach(r => {
+    if (!isFinite(r.lat) || !isFinite(r.lng) || Math.abs(r.lat) > 90 || Math.abs(r.lng) > 180) return;
+    const key = r.name + '|' + r.lat.toFixed(3) + '|' + r.lng.toFixed(3);
+    if (seen.has(key)) return;
+    seen.add(key);
+    r.near = inKumamoto_(r.lat, r.lng);
+    out.push(r);
+  });
+  out.sort((a, b) => (b.near - a.near) || (distToCenter_(a.lat, a.lng) - distToCenter_(b.lat, b.lng)));
+  return out.slice(0, SEARCH_MAX_RESULTS);
+}
+
+async function searchPlaces_(q){
+  let all = await searchOnce_(q);
+  // 熊本県の中に候補がなく、「熊本」を含まない言葉なら、「熊本」を足してもう一度探す
+  if (!all.some(r => inKumamoto_(r.lat, r.lng)) && q.indexOf('熊本') === -1) {
+    await sleep_(1100);   // Nominatim は1秒に1回までのお願いがある
+    try { all = all.concat(await searchOnce_('熊本県' + q, '熊本 ' + q)); } catch (e) { /* 1回目の結果だけで続ける */ }
+  }
+  return rankResults_(all);
+}
+
+window.__mapTools = {};
+function exitMapFs_(){ const t = window.__mapTools || {}; Object.keys(t).forEach(k => t[k].exitFs()); }
+
+/** 全画面バー（投稿マップのみ）：選んだ場所の状態に合わせて表示を変える */
+function syncFsBar_(){
+  const hint = document.getElementById('fs-hint'), done = document.getElementById('fs-done');
+  if (!hint || !done) return;
+  const has = !!state.pendingLatLng;
+  hint.textContent = has ? '場所を選びました。位置を変えるときは、もう一度タップしてください。' : '地図をタップして、投稿する場所を決めてください。';
+  done.disabled = !has;
+}
+
+function initMapTools_(kind){
+  const shell = document.getElementById('shell-' + kind);
+  if (!shell) return;
+  const form = shell.querySelector('.map-search');
+  const input = shell.querySelector('.ms-input');
+  const clearBtn = shell.querySelector('.ms-clear');
+  const goBtn = shell.querySelector('.ms-go');
+  const fsBtn = shell.querySelector('.map-fs-btn');
+  const msg = shell.querySelector('.ms-msg');
+  const list = shell.querySelector('.ms-results');
+  const getMap = () => (kind === 'edit' ? editMap : publicMap);
+  let seq = 0, lastAt = 0, ph = null, savedY = 0;
+
+  function hideResults(){ list.hidden = true; list.textContent = ''; }
+  function showMsg(text, isError){ msg.hidden = !text; msg.textContent = text || ''; msg.classList.toggle('is-error', !!isError); }
+
+  /* ----- 検索 ----- */
+  function pick(r){
+    const m = getMap();
+    hideResults(); showMsg('');
+    input.value = r.name; clearBtn.hidden = false;
+    if (!m) return;
+    if (kind === 'edit') {
+      closeSheet(true);
+      m.setView([r.lat, r.lng], Math.max(m.getZoom(), 17), { animate: !prefersReduced });
+      setPendingLocation_({ lat: r.lat, lng: r.lng });
+      if (!shell.classList.contains('is-fs')) toast('場所を選びました。ずれているときは、地図をタップして直せます。', 'ok');
+    } else {
+      m.setView([r.lat, r.lng], Math.max(m.getZoom(), 16), { animate: !prefersReduced });
+      showSearchPin(m, r.lat, r.lng);
+    }
+  }
+  function showSearchPin(m, lat, lng){
+    if (m._searchPin) m.removeLayer(m._searchPin);
+    m._searchPin = L.marker([lat, lng], {
+      icon: L.divIcon({
+        className: 'search-pin-icon',
+        html: '<span class="search-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + PIN_PATH + '"/><circle cx="12" cy="10" r="3.6"/></svg></span>',
+        iconSize: [40, 40], iconAnchor: [20, 36]
+      }),
+      interactive: false, keyboard: false, zIndexOffset: 500
+    }).addTo(m);
+  }
+  function renderResults(results){
+    list.textContent = '';
+    results.forEach(r => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ms-item';
+      b.innerHTML = ic('map-pin');
+      const t = document.createElement('span'); t.className = 'ms-item-text';
+      const n = document.createElement('span'); n.className = 'ms-item-name'; n.textContent = r.name;   // textContent：地名に含まれる記号をそのまま文字として表示
+      t.appendChild(n);
+      if (r.sub) { const sb = document.createElement('span'); sb.className = 'ms-item-sub'; sb.textContent = r.sub; t.appendChild(sb); }
+      b.appendChild(t);
+      b.addEventListener('click', () => pick(r));
+      li.appendChild(b); list.appendChild(li);
+    });
+    list.setAttribute('aria-label', results.length + '件の検索結果');
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', () => { clearBtn.hidden = !input.value; });
+  clearBtn.addEventListener('click', () => {
+    input.value = ''; clearBtn.hidden = true; hideResults(); showMsg('');
+    const m = getMap(); if (m && m._searchPin) { m.removeLayer(m._searchPin); m._searchPin = null; }
+    input.focus();
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideResults(); showMsg(''); e.stopPropagation(); } });
+  document.addEventListener('pointerdown', (e) => { if (!shell.querySelector('.map-tools').contains(e.target)) hideResults(); });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = input.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (goBtn.disabled) return;
+    hideResults();
+    if (!q) { showMsg('探したい場所の名前を入力してください。（例：熊本城、水前寺駅、〇〇小学校）', true); return; }
+    if (typeof L === 'undefined' || !getMap()) { showMsg('地図を読み込めていないため、検索できません。ページを再読み込みしてください。', true); return; }
+    const my = ++seq;
+    goBtn.disabled = true; goBtn.textContent = '検索中…';
+    showMsg('検索しています…');
+    if (document.activeElement === input) input.blur();      // スマホのキーボードを閉じて、結果が見えるようにする
+    try {
+      const wait = 1100 - (Date.now() - lastAt);
+      if (wait > 0) await sleep_(wait);
+      lastAt = Date.now();
+      const results = await searchPlaces_(q);
+      if (my !== seq) return;
+      if (!results.length) {
+        showMsg('「' + q + '」は見つかりませんでした。駅名・学校名・町名など、ほかの言葉で試すか、地図を直接タップして場所を選んでください。');
+      } else {
+        showMsg(''); renderResults(results);
+      }
+    } catch (err) {
+      if (my !== seq) return;
+      showMsg('検索できませんでした。通信状況を確認するか、地図を直接タップして場所を選んでください。', true);
+    } finally {
+      if (my === seq) { goBtn.disabled = false; goBtn.textContent = '検索'; }
+    }
+  });
+
+  /* ----- 全画面 ----- */
+  function setFs(on){
+    if (on === shell.classList.contains('is-fs')) return;
+    const m = getMap();
+    if (on) {
+      savedY = window.scrollY;
+      shell.style.animation = 'none'; shell.style.opacity = '1'; shell.style.transform = 'none';   // 入場アニメーションの再生で一瞬消えないように
+      ph = document.createElement('div'); ph.className = 'map-ph'; ph.style.height = shell.offsetHeight + 'px';   // 画面の高さが変わらないよう場所を確保
+      shell.parentNode.insertBefore(ph, shell);
+      shell.classList.add('is-fs');
+      document.body.classList.add('map-fs-open');
+    } else {
+      shell.classList.remove('is-fs');
+      document.body.classList.remove('map-fs-open');
+      if (ph) { ph.remove(); ph = null; }
+      window.scrollTo(0, savedY);
+    }
+    fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const label = on ? '全画面を閉じる' : '地図を全画面で表示';
+    fsBtn.setAttribute('aria-label', label); fsBtn.title = on ? '全画面を閉じる' : '全画面で表示';
+    fsBtn.querySelector('use').setAttribute('href', on ? '#i-minimize' : '#i-maximize');
+    hideResults(); showMsg('');
+    if (m) [0, 120, 400].forEach(t => setTimeout(() => m.invalidateSize(), t));    // 大きさが変わったことを地図に知らせる
+    syncFsBar_();
+  }
+  fsBtn.addEventListener('click', () => setFs(!shell.classList.contains('is-fs')));
+  window.__mapTools[kind] = { exitFs: () => setFs(false), isFs: () => shell.classList.contains('is-fs') };
+}
+initMapTools_('pub');
+initMapTools_('edit');
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('map-fs-open') && !sheet.classList.contains('open')) exitMapFs_();
+});
+(function(){
+  const done = document.getElementById('fs-done');
+  if (!done) return;
+  done.addEventListener('click', () => {
+    exitMapFs_();
+    setTimeout(() => $('#post-panel').scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' }), 120);
+  });
 })();
 
 /* =========================================================
@@ -968,10 +1349,10 @@ function resetPull(){
   let startY = 0, startX = 0, pulling = false, locked = false, dist = 0, wasReady = false;
 
   function eligible(target){
-    if (ptrRefreshing) return false;
+    if (ptrRefreshing || document.body.classList.contains('map-fs-open')) return false;
     if (currentTarget !== 'view-public-map' && currentTarget !== 'view-map') return false;
     if (window.scrollY > 0 || drawer.classList.contains('open')) return false;
-    return !target.closest('.leaflet-container, .sheet, .drawer, select, textarea, input, .menu-btn');
+    return !target.closest('.leaflet-container, .map-tools, .sheet, .drawer, select, textarea, input, .menu-btn');
   }
 
   document.addEventListener('touchstart', (e) => {
@@ -1035,10 +1416,22 @@ $('#btn-refresh-2').addEventListener('click', () => fetchPins(true).catch(() => 
 ensurePublicMap();
 setTimeout(() => publicMap && publicMap.invalidateSize(), 120);
 fetchPins(false).catch(() => {});
-// 表示中は2分ごとにそっと更新（内容が変わったときだけ再描画）
-setInterval(() => {
-  if (!document.hidden && !sheet.classList.contains('open') && (currentTarget === 'view-public-map' || currentTarget === 'view-map')) fetchPins(false).catch(() => {});
-}, 120000);
+// 地図を表示している間は、30秒ごとにそっと更新する（内容が変わったときだけ再描画）。
+// スプレッドシートで行を消すと、しばらくして地図のピンも消えます。
+const AUTO_REFRESH_MS = 30000;
+let lastAutoFetch = Date.now();
+function autoRefreshPins_(minGapMs){
+  if (document.hidden || sheet.classList.contains('open')) return;
+  if (currentTarget !== 'view-public-map' && currentTarget !== 'view-map') return;
+  if (Date.now() - lastAutoFetch < minGapMs) return;
+  lastAutoFetch = Date.now();
+  fetchPins(false).catch(() => {});
+}
+// 5秒ごとに様子を見て、前回の取得から30秒たっていれば読み込む（読み込み自体は30秒に1回まで）
+setInterval(() => autoRefreshPins_(AUTO_REFRESH_MS), 5000);
+// 別のタブやアプリから戻ってきたときは、すぐ更新する
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoRefreshPins_(5000); });
+window.addEventListener('focus', () => autoRefreshPins_(5000));
 
 
 /* =========================================================
@@ -1912,7 +2305,7 @@ const QUIZ_BANK = {
 ========================================================= */
 const QUIZ_CATEGORY_ORDER = ['basic', 'signs', 'crossing', 'night', 'maintenance'];
 const RANDOM_QUIZ_SIZE = 10;
-const QUIZ_ICONS = { basic: 'bike', signs: 'info', crossing: 'map-pin', night: 'clock', maintenance: 'circle-check', random: 'trophy' };
+const QUIZ_ICONS = { basic: 'bike', signs: 'signpost', crossing: 'route', night: 'moon', maintenance: 'wrench', random: 'trophy' };
 
 let currentQuizKey = '';
 let currentQuizQuestions = [];
@@ -2000,6 +2393,7 @@ function renderCategorySelect(){
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'cat-card stagger-in';
+    card.dataset.cat = key;                       // カテゴリの色（CSS の [data-cat] で指定）
     card.style.setProperty('--i', i);
     card.innerHTML = categoryCardHtml_(key, cat.label, cat.description, '全' + cat.questions.length + '問', getQuizBest(key));
     card.addEventListener('click', () => startQuiz(key));
@@ -2010,6 +2404,7 @@ function renderCategorySelect(){
   const randomCard = document.createElement('button');
   randomCard.type = 'button';
   randomCard.className = 'cat-card accent stagger-in';
+  randomCard.dataset.cat = 'random';
   randomCard.style.setProperty('--i', QUIZ_CATEGORY_ORDER.length);
   randomCard.innerHTML = categoryCardHtml_('random', '総合ランダム' + RANDOM_QUIZ_SIZE + '問',
     '全カテゴリ（計' + totalQuestions + '問）からランダムに出題する腕試しモード。', '毎回内容が変わります', getQuizBest('random'));
@@ -2019,6 +2414,7 @@ function renderCategorySelect(){
 
 function startQuiz(categoryKey, customQuestions){
   currentQuizKey = categoryKey;
+  quizActiveWrap.dataset.cat = String(categoryKey).replace(/^wrong:/, '');   // 出題画面の色もカテゴリに合わせる
 
   if (customQuestions) {
     currentQuizQuestions = shuffleArray_(customQuestions);
@@ -2222,9 +2618,106 @@ renderCategorySelect();
 
 
 /* =========================================================
+   アンケート
+   回答は Code.gs の submitSurvey() で「survey」シートに記録される
+========================================================= */
+(function initSurvey(){
+  const form = $('#survey-form');
+  if (!form) return;
+  const thanks = $('#survey-thanks');
+  const ageSel = $('#sv-age');
+  const ageBox = $('#sv-age-field');
+  const comment = $('#sv-comment');
+  const status = $('#sv-status');
+  const submit = $('#sv-submit');
+  const QUESTIONS = [
+    { key: 'q1', label: 'マップは使いやすかったか' },
+    { key: 'q2', label: '危険な場所に気づけたか' },
+    { key: 'q3', label: '安全意識の向上に役立つか' },
+    { key: 'q4', label: '今後も利用したいか' }
+  ];
+  const fieldsetOf = (key) => $('#sv-' + key);
+  const chosen = (key) => { const r = fieldsetOf(key).querySelector('input[name="' + key + '"]:checked'); return r ? r.value : ''; };
+
+  function setStatus(text, kind){ status.textContent = text || ''; status.className = 'status-line' + (kind ? ' ' + kind : ''); }
+  function mark(box, errEl, msg, shake, control){
+    box.classList.toggle('is-invalid', !!msg);
+    if (control) control.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    errEl.hidden = !msg;
+    errEl.textContent = msg || '';
+    if (msg && shake) { box.classList.remove('is-shake'); void box.offsetWidth; box.classList.add('is-shake'); }
+  }
+  function checkAge(shake){
+    const bad = ageSel.value ? '' : '年齢を選んでください。';
+    mark(ageBox, $('#sv-age-error'), bad, shake, ageSel);
+    return !bad;
+  }
+  function checkQ(q, shake){
+    const bad = chosen(q.key) ? '' : '「' + q.label + '」を選んでください。';
+    mark(fieldsetOf(q.key), $('#sv-' + q.key + '-error'), bad, shake);
+    return !bad;
+  }
+  /** すべて確認して、エラーを表示する。直すべき最初の入力欄を返す（問題なければ null） */
+  function validate(shake){
+    let first = null;
+    if (!checkAge(shake) && !first) first = ageSel;
+    QUESTIONS.forEach(q => { if (!checkQ(q, shake) && !first) first = fieldsetOf(q.key).querySelector('input'); });
+    return first;
+  }
+
+  ageSel.addEventListener('change', () => { checkAge(false); if (status.classList.contains('error')) setStatus(''); });
+  QUESTIONS.forEach(q => fieldsetOf(q.key).addEventListener('change', () => { checkQ(q, false); if (status.classList.contains('error')) setStatus(''); }));
+  comment.addEventListener('input', () => { $('#sv-comment-count').textContent = comment.value.length + ' / 500'; });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    const firstBad = validate(true);
+    if (firstBad) {
+      setStatus('未回答の項目があります。必須の項目を選んでください。', 'error');
+      firstBad.focus();
+      return;
+    }
+    const data = { age: ageSel.value, comment: comment.value.trim() };
+    QUESTIONS.forEach(q => { data[q.key] = Number(chosen(q.key)); });
+
+    submit.disabled = true;
+    submit.classList.add('is-loading');
+    setStatus('回答を送信しています…');
+    try {
+      await gas('submitSurvey', data, getClientId());
+      setStatus('');
+      form.hidden = true;
+      thanks.hidden = false;
+      window.scrollTo(0, 0);
+      setTimeout(() => $('#thanks-title').focus({ preventScroll: true }), 60);
+      toast('回答を送信しました。ありがとうございました。', 'ok');
+    } catch (err) {
+      setStatus('送信に失敗しました: ' + errMsg_(err), 'error');
+    } finally {
+      submit.disabled = false;
+      submit.classList.remove('is-loading');
+    }
+  });
+
+  $('#sv-again').addEventListener('click', () => {
+    form.reset();
+    $('#sv-comment-count').textContent = '0 / 500';
+    mark(ageBox, $('#sv-age-error'), '', false, ageSel);
+    QUESTIONS.forEach(q => mark(fieldsetOf(q.key), $('#sv-' + q.key + '-error'), '', false));
+    setStatus('');
+    thanks.hidden = true;
+    form.hidden = false;
+    window.scrollTo(0, 0);
+    setTimeout(() => ageSel.focus({ preventScroll: true }), 60);
+  });
+  $('#sv-goto-map').addEventListener('click', () => showView('view-public-map'));
+})();
+
+/* =========================================================
    ④ ◯✕ゲーム
    ・IIFEで包んでいるため、上のコードとは変数が一切干渉しません
-   ・問題データは サーバーの /api/quiz から取得します
+   ・問題データは google.script.run.getQuizData() で取得します
 ========================================================= */
 (function(){
   'use strict';
@@ -2233,6 +2726,7 @@ renderCategorySelect();
   var root  = document.getElementById('quizOxRoot');
   if (!root) return;
  
+  var OX_ICONS = { basic:'bike', crossing:'route', safety:'wrench' };   // 分野ごとのアイコン（色は CSS の data-quizox-cat で指定）
   var DATA  = null;                     // サーバーから受け取る {categories, questions}
   var state = {
     cat:null, queue:[], cur:null,
@@ -2281,6 +2775,7 @@ renderCategorySelect();
   function renderStart(msg){
     stopTimer();
     state.inQuestion = false;
+    root.removeAttribute('data-quizox-theme');
  
     var h = '<h2 class="quizOxTitle">自転車の交通ルール<br>◯✕クイズ</h2>'
           + '<p class="quizOxLead">分野を選んでスタート。1問でも間違えるとそこで終了です。</p>'
@@ -2293,10 +2788,13 @@ renderCategorySelect();
       var n = qsOf(c.id).length;
       var b = state.best[c.id] || 0;
       h += '<button type="button" class="quizOxCat" data-quizox-act="start" data-quizox-cat="' + esc(c.id) + '">'
-         +   '<span class="quizOxCatName">' + esc(c.name) + '</span>'
-         +   '<span class="quizOxCatDesc">' + esc(c.desc) + '</span>'
-         +   '<span class="quizOxCatCount">全' + n + '問'
-         +     (b ? '　これまでの最高 ' + b + '問連続正解' : '')
+         +   '<span class="quizOxCatIco">' + ic(OX_ICONS[c.id] || 'circle-help', 'icon-lg') + '</span>'
+         +   '<span class="quizOxCatBody">'
+         +     '<span class="quizOxCatName">' + esc(c.name) + '</span>'
+         +     '<span class="quizOxCatDesc">' + esc(c.desc) + '</span>'
+         +     '<span class="quizOxCatCount">全' + n + '問'
+         +       (b ? '　これまでの最高 ' + b + '問連続正解' : '')
+         +     '</span>'
          +   '</span>'
          + '</button>';
     });
@@ -2312,6 +2810,7 @@ renderCategorySelect();
  
   /* ---------- 出題 ---------- */
   function start(catId){
+    root.setAttribute('data-quizox-theme', catId);      // 出題中の色を分野に合わせる
     state.cat    = catId;
     state.queue  = shuffle(qsOf(catId));
     state.streak = 0;
@@ -2530,11 +3029,17 @@ renderCategorySelect();
     renderStart();
   }
  
-  callApi('getQuizData')
-    .then(boot)
-    .catch(function(err){
-      root.innerHTML = '<p class="quizOxError">問題データの読み込みに失敗しました。<br>'
-                     + esc(err && err.message ? err.message : err)
-                     + '<br>ページを再読み込みしてください。</p>';
-    });
+  if (typeof google !== 'undefined' && google.script && google.script.run){
+    google.script.run
+      .withSuccessHandler(boot)
+      .withFailureHandler(function(err){
+        root.innerHTML = '<p class="quizOxError">問題データの読み込みに失敗しました。<br>'
+                       + esc(err && err.message ? err.message : err)
+                       + '<br>Code.gs に getQuizData() があるか確認してください。</p>';
+      })
+      .getQuizData();
+  } else {
+    root.innerHTML = '<p class="quizOxError">この画面はGASウェブアプリとして公開した状態でご利用ください。</p>';
+  }
 })();
+</script>
