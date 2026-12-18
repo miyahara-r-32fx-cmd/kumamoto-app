@@ -69,7 +69,7 @@
   --d-med1:250ms; --d-med2:300ms; --d-med4:400ms; --d-long2:500ms;
 
   --font:'Noto Sans JP','Roboto','Hiragino Kaku Gothic ProN','Yu Gothic',Meiryo,sans-serif;
-  --header-h:72px;
+  --header-h:80px;
 }
 
 /* ---- ページごとの色 ----
@@ -346,13 +346,13 @@ h1:focus, h2:focus{ outline:none; }
 .icon-btn:active{ transform:scale(.92); }
 /* メニューボタン：青いヘッダーの上でいちばん目立つように、クリーム色にする */
 .menu-btn{
-  width:64px; height:56px; border-radius:var(--r-l);
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  width:76px; height:64px; border-radius:var(--r-l);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
   background:var(--cream); color:var(--brand-dark);
   box-shadow:0 0 0 3px rgba(255,255,255,.35), var(--elev-1);
 }
-.menu-btn .icon{ width:28px; height:28px; stroke-width:2.6; }
-.menu-label{ font-size:11px; font-weight:700; letter-spacing:.06em; line-height:1; }
+.menu-btn .icon{ width:32px; height:32px; stroke-width:2.6; }
+.menu-label{ font-size:13px; font-weight:700; letter-spacing:.06em; line-height:1; }
 /* 開いた直後に、メニューボタンのまわりに波紋を3回出して気づきやすくする */
 @keyframes menu-hint{ 0%{ box-shadow:0 0 0 3px rgba(255,255,255,.35), 0 0 0 0 rgba(255,244,214,.85); } 100%{ box-shadow:0 0 0 3px rgba(255,255,255,.35), 0 0 0 16px rgba(255,244,214,0); } }
 body:not(.is-opening) .menu-btn{ animation:menu-hint 1.4s ease-out .3s 3; }
@@ -385,7 +385,7 @@ body:not(.is-opening) .menu-btn{ animation:menu-hint 1.4s ease-out .3s 3; }
 
 .drawer{
   position:fixed; top:0; left:0; bottom:0; z-index:1000;
-  width:min(400px, 90vw);
+  width:min(360px, 88vw);
   background:#fff;
   border-radius:0 var(--r-l) var(--r-l) 0; overflow:hidden;
   display:flex; flex-direction:column;
@@ -402,26 +402,26 @@ body:not(.is-opening) .menu-btn{ animation:menu-hint 1.4s ease-out .3s 3; }
 .drawer-head .icon-btn{ color:#fff; }
 .drawer-title{ flex:1; font-size:18px; font-weight:700; line-height:1.4; color:#fff; }
 .nav-list{ padding:4px 12px 8px; overflow:auto; flex:1; }
-.nav-item{ margin-bottom:6px; }
+.nav-item{ margin-bottom:4px; }
 .drawer.open .nav-item{ animation:nav-in var(--d-med4) var(--ease-emph-dec) both; animation-delay:calc(var(--i) * 40ms + 80ms); }
 @keyframes nav-in{ from{ opacity:0; transform:translateX(-24px); } to{ opacity:1; transform:none; } }
 .nav-link{
   display:flex; align-items:center; gap:14px; width:100%;
-  min-height:76px; padding:10px 20px 10px 12px;
+  min-height:64px; padding:8px 20px 8px 10px;
   background:transparent; border:none; border-radius:var(--r-l);
-  text-align:left; font-size:17px; font-weight:700; color:var(--md-on-surface); cursor:pointer;
+  text-align:left; font-size:15px; font-weight:700; color:var(--md-on-surface); cursor:pointer;
   transition:background-color var(--d-short4) linear, color var(--d-short4) linear, transform var(--d-short3) var(--ease-emph);
 }
 .nav-link:active{ transform:scale(.98); }
 /* 項目ごとの色のタイル（ページの色の淡い背景＋濃い色のアイコン） */
 .nav-ico{
-  width:52px; height:52px; flex-shrink:0; display:grid; place-items:center;
+  width:44px; height:44px; flex-shrink:0; display:grid; place-items:center;
   border-radius:14px; background:var(--pg-soft); color:var(--pg-ink);
   transition:background-color var(--d-short4) linear, color var(--d-short4) linear, transform var(--d-med2) var(--ease-spring);
 }
-.nav-link .icon{ color:inherit; width:28px; height:28px; }
+.nav-link .icon{ color:inherit; }
 .nav-text{ display:flex; flex-direction:column; flex:1; line-height:1.4; }
-.nav-text small{ font-size:13.5px; font-weight:400; color:var(--md-on-surface-variant); margin-top:1px; }
+.nav-text small{ font-size:12px; font-weight:400; color:var(--md-on-surface-variant); margin-top:1px; }
 @media (hover:hover){ .nav-link:hover .nav-ico{ transform:rotate(-6deg) scale(1.06); } }
 /* 選択中の項目：濃い青の背景＋白文字。タイルは白にして、色は残す */
 .nav-link[aria-current="page"]{ background:var(--brand); color:#fff; box-shadow:var(--elev-1); }
