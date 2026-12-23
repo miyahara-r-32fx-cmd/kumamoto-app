@@ -512,7 +512,7 @@ function setPendingLocation_(latlng){
     interactive: false, keyboard: false
   }).addTo(editMap);
   setSubmitStatus('');
-  updateSteps();
+  syncProgress_();
   syncFsBar_();
 }
 
@@ -974,7 +974,6 @@ quickBtns.forEach(b => b.addEventListener('click', () => {
 }));
 function onIncidentChange_(){
   syncQuickBtns_();
-  updateSteps();
   if (!hasIncidentProblem_()) { if (submitStatus.classList.contains('error')) setSubmitStatus(''); }
 }
 /** エラー表示を変えずに、3項目がそろっているかだけ調べる */
@@ -985,29 +984,40 @@ inputDate.addEventListener('change', () => { if (dateField.classList.contains('i
 inputTime.addEventListener('change', () => { showTimeError_(false); onIncidentChange_(); });
 weatherField.addEventListener('change', () => { showWeatherError_(false); onIncidentChange_(); });
 
-function updateSteps(done3){
-  const has1 = !!state.pendingLatLng;
-  const has2 = has1 && !hasIncidentProblem_();
-  $$('#steps li').forEach(li => {
-    const n = li.dataset.step;
-    li.classList.toggle('done', !!done3 || (n === '1' && has1) || (n === '2' && has2));
-  });
-}
 inputDetail.addEventListener('input', () => {
   $('#detail-count').textContent = inputDetail.value.length + ' / 200';
 });
 
 /**
- * スマホ・タブレットで表示する画面を切り替える（'place'＝地図で場所を選ぶ ／ 'form'＝内容を入力して投稿する）。
- * パソコンの幅では両方が横に並ぶので、見た目は変わらない。
+ * 投稿の画面を切り替える（'place'＝場所 → 'what'＝種類・日付・時間 → 'detail'＝天候・詳しい内容）。
+ * パソコンの幅では地図がいつも左に出ているので、'place' のときも右側には 'what' の入力欄が出る（style.html 参照）。
  */
 function setPostStep_(step){
   postView.dataset.step = step;
+  syncProgress_();
   window.scrollTo(0, 0);
   if (step === 'place') setTimeout(() => editMap && editMap.invalidateSize(), 0);   // 隠れていた地図に、いまの大きさを知らせる
-  else $('#post-panel-title').focus({ preventScroll: true });
+  else $('#post-title-' + step).focus({ preventScroll: true });
 }
-$('#btn-post-back').addEventListener('click', () => { setPostStep_('place'); $('#fs-done').focus({ preventScroll: true }); });
+/** 上の「1 / 3」と進みぐあいのバーを、いまの画面に合わせる */
+function syncProgress_(){
+  const step = postView.dataset.step;
+  const wide = window.matchMedia('(min-width:1001px)').matches;
+  const n = step === 'detail' ? 3 : ((wide ? state.pendingLatLng : step === 'what') ? 2 : 1);
+  const text = $('#post-progress-text');
+  text.textContent = n + ' / 3';
+  text.setAttribute('aria-label', '手順 ' + n + ' / 3');
+  $('#post-progress-bar').style.width = (n / 3 * 100) + '%';
+}
+$('#btn-post-back-place').addEventListener('click', () => { setPostStep_('place'); $('#fs-done').focus({ preventScroll: true }); });
+$('#btn-post-back-what').addEventListener('click', () => setPostStep_('what'));
+$('#btn-post-next').addEventListener('click', () => {
+  // 日付と時間帯が選ばれていないときは、次の画面へ進まない
+  const dp = dateProblem_(), tp = timeProblem_();
+  showDateError_(!!dp); showTimeError_(!!tp);
+  if (dp || tp) { (dp ? inputDate : inputTime).focus(); return; }
+  setPostStep_('detail');
+});
 
 btnSubmitPin.addEventListener('click', async () => {
   if (!state.pendingLatLng) return;
@@ -1016,6 +1026,7 @@ btnSubmitPin.addEventListener('click', async () => {
   const firstBad = validateIncident_(true);
   if (firstBad) {
     setSubmitStatus('');      // 足りない項目は、それぞれの入力欄のところに表示している
+    if (firstBad === inputDate || firstBad === inputTime) setPostStep_('what');
     firstBad.focus();
     return;
   }
@@ -1050,8 +1061,6 @@ btnSubmitPin.addEventListener('click', async () => {
     renderPins();
     renderStats();
 
-    updateSteps(true);
-    setTimeout(() => updateSteps(false), 2200);
     // 次の投稿のために入力欄を空に戻す
     inputDate.value = '';
     inputTime.value = '';
@@ -1061,7 +1070,7 @@ btnSubmitPin.addEventListener('click', async () => {
     clearIncidentErrors_();
     syncQuickBtns_();
     $('#detail-count').textContent = '0 / 200';
-    $('#coord-text').textContent = '地図をタップすると座標が表示されます';
+    $('#coord-text').textContent = '地図をタップして、場所を選んでください';
     $('#coord-readout').classList.remove('is-set');
     setSubmitStatus('投稿を保存しました。「みんなの危険マップ」にも反映されます。', 'ok');
     syncFsBar_();
@@ -1318,7 +1327,7 @@ document.addEventListener('keydown', (e) => {
   if (!done) return;
   done.addEventListener('click', () => {
     exitMapFs_();
-    setPostStep_('form');
+    setPostStep_(postView.dataset.step === 'detail' ? 'detail' : 'what');   // パソコンの全画面で場所を選び直したときは、入力中の画面に戻る
   });
 })();
 

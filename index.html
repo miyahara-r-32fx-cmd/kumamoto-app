@@ -275,18 +275,14 @@
     </div>
     <div class="container">
 
-      <!-- 上の1行：投稿の手順 ＋ 更新ボタン -->
+      <!-- 上の1行：進みぐあい ＋ 更新ボタン -->
       <div class="post-bar">
-        <ol class="steps" id="steps">
-          <li data-step="1"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>1</b></span><span>場所を選ぶ</span></li>
-          <li data-step="2"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>2</b></span><span>内容を入力</span></li>
-          <li data-step="3"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>3</b></span><span>投稿する</span></li>
-        </ol>
+        <div class="post-progress"><span id="post-progress-text" aria-label="手順 1 / 3">1 / 3</span><div aria-hidden="true"><i id="post-progress-bar"></i></div></div>
         <p class="toolbar-info"><svg class="icon"><use href="#i-clock"/></svg><span id="stat-updated-2">読み込み中…</span></p>
         <button type="button" class="btn btn-tonal btn-sm" id="btn-refresh-2" aria-label="最新の情報に更新"><svg class="icon"><use href="#i-refresh-cw"/></svg><span class="btn-label">更新</span></button>
       </div>
 
-      <!-- スマホ・タブレットでは data-step に合わせて「地図」と「入力」を1画面ずつ表示する。パソコンでは横に並べる -->
+      <!-- スマホ・タブレットでは data-step に合わせて「地図」「種類・日付・時間」「天候・詳しい内容」を1画面ずつ表示する。パソコンでは地図の横に入力欄を出す -->
       <div class="post-layout">
         <ul class="legend" id="edit-legend" aria-label="ピンの種類"></ul>
 
@@ -309,102 +305,113 @@
         </div>
 
         <div class="card" id="post-panel">
-          <h2 class="visually-hidden" id="post-panel-title" tabindex="-1">内容を入力</h2>
+          <div class="coord" id="coord-readout"><svg class="icon"><use href="#i-map-pin"/></svg><span id="coord-text">地図をタップして、場所を選んでください</span></div>
 
-          <div class="coord" id="coord-readout"><svg class="icon"><use href="#i-map-pin"/></svg><span id="coord-text">地図をタップすると座標が表示されます</span></div>
+          <!-- ② 種類・日付・時間 -->
+          <div class="post-part" data-part="what">
+            <h2 class="post-title" id="post-title-what" tabindex="-1">何が、いつありましたか？</h2>
 
-          <div class="field">
-            <div class="tf">
-              <select id="input-category" class="tf-control">
-                <option value="事故多発">事故多発エリア</option>
-                <option value="見通し不良">見通し不良</option>
-                <option value="段差・悪路">段差・悪路</option>
-                <option value="違法駐輪">違法駐輪・通行妨害</option>
-                <option value="その他">その他</option>
-              </select>
-              <label class="tf-label" for="input-category">危険の種類<span class="req">必須</span></label>
-              <svg class="icon tf-icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+            <div class="field">
+              <div class="tf">
+                <select id="input-category" class="tf-control">
+                  <option value="事故多発">事故多発エリア</option>
+                  <option value="見通し不良">見通し不良</option>
+                  <option value="段差・悪路">段差・悪路</option>
+                  <option value="違法駐輪">違法駐輪・通行妨害</option>
+                  <option value="その他">その他</option>
+                </select>
+                <label class="tf-label" for="input-category">危険の種類<span class="req">必須</span></label>
+                <svg class="icon tf-icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="tf" id="date-field">
+                <input type="date" id="input-date" class="tf-control" required aria-required="true" aria-describedby="date-help date-error">
+                <label class="tf-label" for="input-date">発生した日付<span class="req">必須</span></label>
+              </div>
+              <div class="quick-dates" role="group" aria-label="日付のかんたん入力">
+                <button type="button" class="chip-btn" data-quick="0">今日</button>
+                <button type="button" class="chip-btn" data-quick="1">昨日</button>
+                <button type="button" class="chip-btn" data-quick="2">一昨日</button>
+              </div>
+              <p class="visually-hidden" id="date-help">入力欄を押すとカレンダーが開きます。いつ起きた（見かけた）かを選んでください。</p>
+              <p class="help is-error" id="date-error" role="alert" hidden></p>
+            </div>
+
+            <div class="field">
+              <div class="tf" id="time-field">
+                <select id="input-time" class="tf-control" required aria-required="true" aria-describedby="time-help time-error">
+                  <option value="" selected disabled>選択する</option>
+                  <option value="0時台">0時台</option>
+                  <option value="1時台">1時台</option>
+                  <option value="2時台">2時台</option>
+                  <option value="3時台">3時台</option>
+                  <option value="4時台">4時台</option>
+                  <option value="5時台">5時台</option>
+                  <option value="6時台">6時台</option>
+                  <option value="7時台">7時台</option>
+                  <option value="8時台">8時台</option>
+                  <option value="9時台">9時台</option>
+                  <option value="10時台">10時台</option>
+                  <option value="11時台">11時台</option>
+                  <option value="12時台">12時台</option>
+                  <option value="13時台">13時台</option>
+                  <option value="14時台">14時台</option>
+                  <option value="15時台">15時台</option>
+                  <option value="16時台">16時台</option>
+                  <option value="17時台">17時台</option>
+                  <option value="18時台">18時台</option>
+                  <option value="19時台">19時台</option>
+                  <option value="20時台">20時台</option>
+                  <option value="21時台">21時台</option>
+                  <option value="22時台">22時台</option>
+                  <option value="23時台">23時台</option>
+                  <option value="わからない">わからない</option>
+                </select>
+                <label class="tf-label" for="input-time">発生した時間帯<span class="req">必須</span></label>
+                <svg class="icon tf-icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </div>
+              <p class="help" id="time-help">だいたいでかまいません</p>
+              <p class="help is-error" id="time-error" role="alert" hidden></p>
+            </div>
+
+            <div class="post-actions">
+              <button type="button" class="btn btn-outline post-back" id="btn-post-back-place"><svg class="icon"><use href="#i-arrow-left"/></svg><span class="btn-label">戻る</span></button>
+              <button type="button" class="btn btn-primary" id="btn-post-next"><span class="btn-label">次へ</span></button>
             </div>
           </div>
 
-          <div class="field-row">
-          <div class="field">
-            <div class="tf" id="date-field">
-              <input type="date" id="input-date" class="tf-control" required aria-required="true" aria-describedby="date-help date-error">
-              <label class="tf-label" for="input-date">発生した日付<span class="req">必須</span></label>
-            </div>
-            <div class="quick-dates" role="group" aria-label="日付のかんたん入力">
-              <button type="button" class="chip-btn" data-quick="0">今日</button>
-              <button type="button" class="chip-btn" data-quick="1">昨日</button>
-              <button type="button" class="chip-btn" data-quick="2">一昨日</button>
-            </div>
-            <p class="visually-hidden" id="date-help">入力欄を押すとカレンダーが開きます。いつ起きた（見かけた）かを選んでください。</p>
-            <p class="help is-error" id="date-error" role="alert" hidden></p>
-          </div>
+          <!-- ③ 天候・詳しい内容 -->
+          <div class="post-part" data-part="detail">
+            <h2 class="post-title" id="post-title-detail" tabindex="-1">そのときの様子は？</h2>
 
-          <div class="field">
-            <div class="tf" id="time-field">
-              <select id="input-time" class="tf-control" required aria-required="true" aria-describedby="time-help time-error">
-                <option value="" selected disabled>選択する</option>
-                <option value="0時台">0時台</option>
-                <option value="1時台">1時台</option>
-                <option value="2時台">2時台</option>
-                <option value="3時台">3時台</option>
-                <option value="4時台">4時台</option>
-                <option value="5時台">5時台</option>
-                <option value="6時台">6時台</option>
-                <option value="7時台">7時台</option>
-                <option value="8時台">8時台</option>
-                <option value="9時台">9時台</option>
-                <option value="10時台">10時台</option>
-                <option value="11時台">11時台</option>
-                <option value="12時台">12時台</option>
-                <option value="13時台">13時台</option>
-                <option value="14時台">14時台</option>
-                <option value="15時台">15時台</option>
-                <option value="16時台">16時台</option>
-                <option value="17時台">17時台</option>
-                <option value="18時台">18時台</option>
-                <option value="19時台">19時台</option>
-                <option value="20時台">20時台</option>
-                <option value="21時台">21時台</option>
-                <option value="22時台">22時台</option>
-                <option value="23時台">23時台</option>
-                <option value="わからない">わからない</option>
-              </select>
-              <label class="tf-label" for="input-time">発生した時間帯<span class="req">必須</span></label>
-              <svg class="icon tf-icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-            </div>
-            <p class="help" id="time-help">だいたいでかまいません</p>
-            <p class="help is-error" id="time-error" role="alert" hidden></p>
-          </div>
-          </div>
+            <fieldset class="choice-set" id="weather-field" aria-describedby="weather-error">
+              <legend class="choice-legend">天候<span class="req">必須</span><span class="help is-error" id="weather-error" role="alert" hidden></span></legend>
+              <div class="choice-grid" id="weather-grid">
+                <label class="choice"><input type="radio" name="weather" value="晴れ"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span>晴れ</span></span></label>
+                <label class="choice"><input type="radio" name="weather" value="くもり"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg><span>くもり</span></span></label>
+                <label class="choice"><input type="radio" name="weather" value="雨"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud-rain"/></svg><span>雨</span></span></label>
+                <label class="choice"><input type="radio" name="weather" value="雪"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-snowflake"/></svg><span>雪</span></span></label>
+                <label class="choice"><input type="radio" name="weather" value="霧"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud-fog"/></svg><span>霧</span></span></label>
+                <label class="choice"><input type="radio" name="weather" value="わからない"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-circle-help"/></svg><span>わからない</span></span></label>
+              </div>
+            </fieldset>
 
-          <fieldset class="choice-set" id="weather-field" aria-describedby="weather-error">
-            <legend class="choice-legend">そのときの天候<span class="req">必須</span><span class="help is-error" id="weather-error" role="alert" hidden></span></legend>
-            <div class="choice-grid" id="weather-grid">
-              <label class="choice"><input type="radio" name="weather" value="晴れ"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span>晴れ</span></span></label>
-              <label class="choice"><input type="radio" name="weather" value="くもり"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg><span>くもり</span></span></label>
-              <label class="choice"><input type="radio" name="weather" value="雨"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud-rain"/></svg><span>雨</span></span></label>
-              <label class="choice"><input type="radio" name="weather" value="雪"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-snowflake"/></svg><span>雪</span></span></label>
-              <label class="choice"><input type="radio" name="weather" value="霧"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud-fog"/></svg><span>霧</span></span></label>
-              <label class="choice"><input type="radio" name="weather" value="わからない"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-circle-help"/></svg><span>わからない</span></span></label>
+            <div class="field">
+              <div class="tf">
+                <textarea id="input-detail" class="tf-control" maxlength="200" aria-describedby="detail-help detail-count" placeholder="例：塀があり、左右が見えにくい"></textarea>
+                <label class="tf-label" for="input-detail">詳しい内容<span class="opt">任意</span></label>
+              </div>
+              <p class="visually-hidden" id="detail-help">どこがどう危ないかを、わかる範囲で書いてください（書かなくても投稿できます）。</p>
+              <p class="detail-count" id="detail-count">0 / 200</p>
             </div>
-          </fieldset>
 
-          <div class="field">
-            <div class="tf">
-              <textarea id="input-detail" class="tf-control" maxlength="200" aria-describedby="detail-help detail-count" placeholder="例：塀があり、左右が見えにくい"></textarea>
-              <label class="tf-label" for="input-detail">詳しい内容<span class="opt">任意</span></label>
+            <p class="status-line" id="submit-status" role="status"></p>
+            <div class="post-actions">
+              <button type="button" class="btn btn-outline" id="btn-post-back-what"><svg class="icon"><use href="#i-arrow-left"/></svg><span class="btn-label">戻る</span></button>
+              <button type="button" class="btn btn-primary" id="btn-submit-pin" disabled><svg class="icon"><use href="#i-send"/></svg><span class="btn-label">投稿する</span></button>
             </div>
-            <p class="visually-hidden" id="detail-help">どこがどう危ないかを、わかる範囲で書いてください（書かなくても投稿できます）。</p>
-            <p class="detail-count" id="detail-count">0 / 200</p>
-          </div>
-
-          <p class="status-line" id="submit-status" role="status"></p>
-          <div class="post-actions">
-            <button type="button" class="btn btn-outline" id="btn-post-back"><svg class="icon"><use href="#i-arrow-left"/></svg><span class="btn-label">場所</span></button>
-            <button type="button" class="btn btn-primary" id="btn-submit-pin" disabled><svg class="icon"><use href="#i-send"/></svg><span class="btn-label">この内容で投稿する</span></button>
           </div>
         </div>
       </div>
