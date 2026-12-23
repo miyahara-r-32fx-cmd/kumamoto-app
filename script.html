@@ -71,11 +71,11 @@ function toast(message, type){
   const icon = type === 'error' ? 'circle-alert' : (type === 'ok' ? 'circle-check' : 'info');
   el.innerHTML = ic(icon) + '<span></span>';
   el.querySelector('span').textContent = message;
-  // 下からのシートやFABに重ならないよう、その上に表示する（M3 のスナックバーの作法）
-  const sh = document.getElementById('sheet'), fb = document.getElementById('fab-post');
+  // 下からのシートや、地図の下のバーに重ならないよう、その上に表示する（M3 のスナックバーの作法）
+  const sh = document.getElementById('sheet'), bar = document.getElementById('fs-bar');
   let off = 16;
   if (sh && sh.classList.contains('open')) off = sh.offsetHeight + 16;
-  else if (fb && fb.classList.contains('show') && getComputedStyle(fb).display !== 'none') off = 20 + 56 + 16;
+  else if (bar && bar.offsetHeight) off = Math.max(16, window.innerHeight - bar.getBoundingClientRect().top + 8);
   el.style.setProperty('--sb', off + 'px');
   el.className = 'toast show' + (type ? ' ' + type : '');
   clearTimeout(toastTimer);
@@ -124,7 +124,7 @@ function countTo(el, to){
 ========================================================= */
 (function initRipple(){
   if (prefersReduced) return;
-  const SEL = '.btn, .icon-btn, .nav-link, .cat-card, .q-option, .rank-item, .filter-item, .acc-item > summary, .fab, .to-top, .ref-link, ' +
+  const SEL = '.btn, .icon-btn, .nav-link, .cat-card, .q-option, .rank-item, .filter-item, .acc-item > summary, .to-top, .ref-link, ' +
               '#quizOxRoot .quizOxCat, #quizOxRoot .quizOxCh, #quizOxRoot .quizOxAct, #quizOxRoot .quizOxQuit';
   document.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
@@ -213,7 +213,7 @@ let currentTarget = 'view-public-map';
 htmlEl.setAttribute('data-view', currentTarget);   // ページごとの色（CSS の html[data-view] で指定）
 
 function setInert(on){
-  ['#main', '#site-header', '#site-footer', '.skip-link', '#to-top', '#fab-post'].forEach(sel => { const e = $(sel); if (e) e.inert = on; });
+  ['#main', '#site-header', '#site-footer', '.skip-link', '#to-top'].forEach(sel => { const e = $(sel); if (e) e.inert = on; });
 }
 function openDrawer(){
   closeSheet(true);
@@ -254,7 +254,6 @@ function showView(id){
   });
   $('#current-page').textContent = VIEW_TITLES[id] || '';
   resetPull();
-  updateFab();
 
   const token = ++viewToken;
   function swap(){
@@ -512,8 +511,9 @@ function setPendingLocation_(latlng){
     }),
     interactive: false, keyboard: false
   }).addTo(editMap);
+  setSubmitStatus('');
   updateSteps();
-  updateFab();
+  syncFsBar_();
 }
 
 /* ---------- ピン（Lucide の map-pin 形） ---------- */
@@ -744,7 +744,6 @@ function openSheet(id, kind){
   markSelected(id);
   setTimeout(() => $('#sheet-title').focus({ preventScroll: true }), 60);
   panForSheet_(pin);
-  updateFab();
 }
 
 function closeSheet(silent){
@@ -761,7 +760,6 @@ function closeSheet(silent){
     const el = mk && mk.getElement && mk.getElement();
     if (el) el.focus({ preventScroll: true });
   }
-  updateFab();
 }
 $('#sheet-close').addEventListener('click', () => closeSheet(false));
 
@@ -898,7 +896,7 @@ const btnSubmitPin = $('#btn-submit-pin');
 const inputCategory = $('#input-category');
 const inputDetail = $('#input-detail');
 const submitStatus = $('#submit-status');
-const fabPost = $('#fab-post');
+const postView = $('#view-map');
 
 function setSubmitStatus(text, kind){
   submitStatus.textContent = text || '';
@@ -933,13 +931,13 @@ function setInvalid_(box, errEl, msg, shake, control){
 /** それぞれの項目に問題があれば、その説明を返す（問題なければ空文字） */
 function dateProblem_(){
   const v = inputDate.value;
-  if (!v) return '発生した日付を選んでください。';
+  if (!v) return '日付を選んでください。';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return '日付の形式が正しくありません。カレンダーから選び直してください。';
   if (v > todayJst_()) return '未来の日付は選べません。';
   if (v < '2000-01-01') return '日付が古すぎます。カレンダーから選び直してください。';
   return '';
 }
-function timeProblem_(){ return inputTime.value ? '' : '時間帯を選んでください。'; }
+function timeProblem_(){ return inputTime.value ? '' : '時間を選んでください。'; }
 function weatherProblem_(){ return WEATHER_VALUES.indexOf(selectedWeather_()) !== -1 ? '' : '天候を選んでください。'; }
 
 function showDateError_(shake){ setInvalid_(dateField, $('#date-error'), dateProblem_(), shake, inputDate); }
@@ -999,15 +997,17 @@ inputDetail.addEventListener('input', () => {
   $('#detail-count').textContent = inputDetail.value.length + ' / 200';
 });
 
-function updateFab(){
-  syncFsBar_();
-  const show = !!state.pendingLatLng && currentTarget === 'view-map' && !sheet.classList.contains('open');
-  fabPost.classList.toggle('show', show);
+/**
+ * スマホ・タブレットで表示する画面を切り替える（'place'＝地図で場所を選ぶ ／ 'form'＝内容を入力して投稿する）。
+ * パソコンの幅では両方が横に並ぶので、見た目は変わらない。
+ */
+function setPostStep_(step){
+  postView.dataset.step = step;
+  window.scrollTo(0, 0);
+  if (step === 'place') setTimeout(() => editMap && editMap.invalidateSize(), 0);   // 隠れていた地図に、いまの大きさを知らせる
+  else $('#post-panel-title').focus({ preventScroll: true });
 }
-fabPost.addEventListener('click', () => {
-  $('#post-panel').scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
-  setTimeout(() => inputDetail.focus({ preventScroll: true }), 450);
-});
+$('#btn-post-back').addEventListener('click', () => { setPostStep_('place'); $('#fs-done').focus({ preventScroll: true }); });
 
 btnSubmitPin.addEventListener('click', async () => {
   if (!state.pendingLatLng) return;
@@ -1015,7 +1015,7 @@ btnSubmitPin.addEventListener('click', async () => {
   // 日付・時間帯・天候が選ばれていないときは投稿できない（詳しい内容は書かなくてもよい）
   const firstBad = validateIncident_(true);
   if (firstBad) {
-    setSubmitStatus('日付・時間帯・天候を選ぶと投稿できます。', 'error');
+    setSubmitStatus('');      // 足りない項目は、それぞれの入力欄のところに表示している
     firstBad.focus();
     return;
   }
@@ -1064,7 +1064,8 @@ btnSubmitPin.addEventListener('click', async () => {
     $('#coord-text').textContent = '地図をタップすると座標が表示されます';
     $('#coord-readout').classList.remove('is-set');
     setSubmitStatus('投稿を保存しました。「みんなの危険マップ」にも反映されます。', 'ok');
-    updateFab();
+    syncFsBar_();
+    setPostStep_('place');
     openSheet(saved.id, 'edit');
     toast('投稿を保存しました。', 'ok');      // シートを開いたあとに出して、シートの上に重ならないようにする
   } catch (err) {
@@ -1169,12 +1170,12 @@ async function searchPlaces_(q){
 window.__mapTools = {};
 function exitMapFs_(){ const t = window.__mapTools || {}; Object.keys(t).forEach(k => t[k].exitFs()); }
 
-/** 全画面バー（投稿マップのみ）：選んだ場所の状態に合わせて表示を変える */
+/** 地図の下のバー（投稿マップのみ。スマホの地図画面と、全画面表示のときに出る）：選んだ場所の状態に合わせて表示を変える */
 function syncFsBar_(){
   const hint = document.getElementById('fs-hint'), done = document.getElementById('fs-done');
   if (!hint || !done) return;
   const has = !!state.pendingLatLng;
-  hint.textContent = has ? '場所を選びました。位置を変えるときは、もう一度タップしてください。' : '地図をタップして、投稿する場所を決めてください。';
+  hint.textContent = has ? '選びました。タップし直すと変更できます。' : '地図をタップして、場所を選んでください。';
   done.disabled = !has;
 }
 
@@ -1317,7 +1318,7 @@ document.addEventListener('keydown', (e) => {
   if (!done) return;
   done.addEventListener('click', () => {
     exitMapFs_();
-    setTimeout(() => $('#post-panel').scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' }), 120);
+    setPostStep_('form');
   });
 })();
 

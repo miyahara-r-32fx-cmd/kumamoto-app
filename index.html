@@ -262,7 +262,7 @@
   </section>
 
   <!-- ============ ② 投稿する ============ -->
-  <section id="view-map" class="view" aria-labelledby="h-post">
+  <section id="view-map" class="view" data-step="place" aria-labelledby="h-post">
     <div class="hero">
       <svg class="hero-deco" aria-hidden="true" focusable="false" viewBox="0 0 640 200"><use href="#deco-hero"/></svg>
       <div class="container">
@@ -275,13 +275,21 @@
     </div>
     <div class="container">
 
-      <div class="toolbar">
+      <!-- 上の1行：投稿の手順 ＋ 更新ボタン -->
+      <div class="post-bar">
+        <ol class="steps" id="steps">
+          <li data-step="1"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>1</b></span><span>場所を選ぶ</span></li>
+          <li data-step="2"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>2</b></span><span>内容を入力</span></li>
+          <li data-step="3"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>3</b></span><span>投稿する</span></li>
+        </ol>
         <p class="toolbar-info"><svg class="icon"><use href="#i-clock"/></svg><span id="stat-updated-2">読み込み中…</span></p>
-        <p class="toolbar-hint">ページ上部を下に引っ張って更新</p>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-refresh-2"><svg class="icon"><use href="#i-refresh-cw"/></svg><span class="btn-label">最新の情報に更新</span></button>
+        <button type="button" class="btn btn-tonal btn-sm" id="btn-refresh-2" aria-label="最新の情報に更新"><svg class="icon"><use href="#i-refresh-cw"/></svg><span class="btn-label">更新</span></button>
       </div>
 
-      <div class="two-col">
+      <!-- スマホ・タブレットでは data-step に合わせて「地図」と「入力」を1画面ずつ表示する。パソコンでは横に並べる -->
+      <div class="post-layout">
+        <ul class="legend" id="edit-legend" aria-label="ピンの種類"></ul>
+
         <div class="map-shell" id="shell-edit"><div id="map" aria-label="投稿する場所を選ぶ地図"></div>
           <div class="map-tools" data-kind="edit">
             <form class="map-search" role="search" autocomplete="off">
@@ -295,18 +303,13 @@
             <ul class="ms-results" aria-label="検索結果" hidden></ul>
           </div>
           <div class="fs-bar" id="fs-bar">
-            <p class="fs-hint" id="fs-hint">地図をタップして、投稿する場所を決めてください。</p>
+            <p class="fs-hint" id="fs-hint">地図をタップして、場所を選んでください。</p>
             <button type="button" class="btn btn-primary" id="fs-done" disabled><svg class="icon"><use href="#i-check"/></svg><span class="btn-label">この場所で決定</span></button>
           </div>
         </div>
 
         <div class="card" id="post-panel">
-          <h2 class="card-title">投稿の手順</h2>
-          <ol class="steps" id="steps">
-            <li data-step="1"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>1</b></span><span>場所を選ぶ</span></li>
-            <li data-step="2"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>2</b></span><span>内容を入力</span></li>
-            <li data-step="3"><span class="step-dot"><svg class="icon"><use href="#i-check"/></svg><b>3</b></span><span>投稿する</span></li>
-          </ol>
+          <h2 class="visually-hidden" id="post-panel-title" tabindex="-1">内容を入力</h2>
 
           <div class="coord" id="coord-readout"><svg class="icon"><use href="#i-map-pin"/></svg><span id="coord-text">地図をタップすると座標が表示されます</span></div>
 
@@ -324,6 +327,7 @@
             </div>
           </div>
 
+          <div class="field-row">
           <div class="field">
             <div class="tf" id="date-field">
               <input type="date" id="input-date" class="tf-control" required aria-required="true" aria-describedby="date-help date-error">
@@ -334,14 +338,14 @@
               <button type="button" class="chip-btn" data-quick="1">昨日</button>
               <button type="button" class="chip-btn" data-quick="2">一昨日</button>
             </div>
-            <p class="help" id="date-help">入力欄を押すとカレンダーが開きます。いつ起きた（見かけた）かを選んでください。</p>
+            <p class="visually-hidden" id="date-help">入力欄を押すとカレンダーが開きます。いつ起きた（見かけた）かを選んでください。</p>
             <p class="help is-error" id="date-error" role="alert" hidden></p>
           </div>
 
           <div class="field">
             <div class="tf" id="time-field">
               <select id="input-time" class="tf-control" required aria-required="true" aria-describedby="time-help time-error">
-                <option value="" selected disabled>選んでください</option>
+                <option value="" selected disabled>選択する</option>
                 <option value="0時台">0時台</option>
                 <option value="1時台">1時台</option>
                 <option value="2時台">2時台</option>
@@ -371,12 +375,13 @@
               <label class="tf-label" for="input-time">発生した時間帯<span class="req">必須</span></label>
               <svg class="icon tf-icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
             </div>
-            <p class="help" id="time-help">だいたいの時間帯でかまいません（例：17時ごろなら「17時台」）。</p>
+            <p class="help" id="time-help">だいたいでかまいません</p>
             <p class="help is-error" id="time-error" role="alert" hidden></p>
+          </div>
           </div>
 
           <fieldset class="choice-set" id="weather-field" aria-describedby="weather-error">
-            <legend class="choice-legend">そのときの天候<span class="req">必須</span></legend>
+            <legend class="choice-legend">そのときの天候<span class="req">必須</span><span class="help is-error" id="weather-error" role="alert" hidden></span></legend>
             <div class="choice-grid" id="weather-grid">
               <label class="choice"><input type="radio" name="weather" value="晴れ"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span>晴れ</span></span></label>
               <label class="choice"><input type="radio" name="weather" value="くもり"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg><span>くもり</span></span></label>
@@ -385,23 +390,22 @@
               <label class="choice"><input type="radio" name="weather" value="霧"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-cloud-fog"/></svg><span>霧</span></span></label>
               <label class="choice"><input type="radio" name="weather" value="わからない"><span class="choice-face"><span class="radio-dot" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-circle-help"/></svg><span>わからない</span></span></label>
             </div>
-            <p class="help is-error" id="weather-error" role="alert" hidden></p>
           </fieldset>
 
           <div class="field">
             <div class="tf">
-              <textarea id="input-detail" class="tf-control" maxlength="200" aria-describedby="detail-help detail-count" placeholder="例：交差点の角に塀があり、左右が見えにくい"></textarea>
+              <textarea id="input-detail" class="tf-control" maxlength="200" aria-describedby="detail-help detail-count" placeholder="例：塀があり、左右が見えにくい"></textarea>
               <label class="tf-label" for="input-detail">詳しい内容<span class="opt">任意</span></label>
             </div>
-            <p class="help" id="detail-help">どこがどう危ないかを、わかる範囲で書いてください（書かなくても投稿できます）。</p>
-            <p class="help right" id="detail-count">0 / 200</p>
+            <p class="visually-hidden" id="detail-help">どこがどう危ないかを、わかる範囲で書いてください（書かなくても投稿できます）。</p>
+            <p class="detail-count" id="detail-count">0 / 200</p>
           </div>
 
-          <button type="button" class="btn btn-primary btn-block" id="btn-submit-pin" disabled><svg class="icon"><use href="#i-send"/></svg><span class="btn-label">この内容で投稿する</span></button>
           <p class="status-line" id="submit-status" role="status"></p>
-
-          <h3 class="legend-title">ピンの種類</h3>
-          <ul class="legend" id="edit-legend"></ul>
+          <div class="post-actions">
+            <button type="button" class="btn btn-outline" id="btn-post-back"><svg class="icon"><use href="#i-arrow-left"/></svg><span class="btn-label">場所</span></button>
+            <button type="button" class="btn btn-primary" id="btn-submit-pin" disabled><svg class="icon"><use href="#i-send"/></svg><span class="btn-label">この内容で投稿する</span></button>
+          </div>
         </div>
       </div>
     </div>
@@ -670,9 +674,6 @@
     <p>地図データ &copy; OpenStreetMap contributors ／ 場所の検索: 国土地理院「地名・住所検索」, OpenStreetMap Nominatim ／ アイコン: Lucide</p>
   </div>
 </footer>
-
-<!-- 画面の下に浮かぶ「この場所を投稿する」ボタン（スマホ・タブレット幅で、場所を選んだときだけ表示） -->
-<button type="button" class="fab" id="fab-post"><svg class="icon"><use href="#i-arrow-down"/></svg><span class="btn-label">この場所を投稿する</span></button>
 
 <!-- =========================================================
      ボトムシート（ピンの詳細）
