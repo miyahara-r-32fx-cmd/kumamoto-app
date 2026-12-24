@@ -37,3 +37,12 @@ kumamoto-app/
 
 - 四択「クイズ」（5分野×15問）: `script.html` の `QUIZ_BANK`
 - 「◯✕ゲーム」（3分野×10問）: `Code.gs` の `getQuizData()`
+
+## エージェントスキル（Claude Code 用）
+
+`.claude/skills/` に、Claude Code が作業時に読む手順書（スキル）を入れています。アプリの動作には関係しないので、GAS に貼り付ける必要はありません。
+
+- [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)（83個、`rpg` を含む。コミット `2edd54a`、Apache-2.0）
+- [MengTo/skills](https://github.com/MengTo/skills)（310個。コミット `e822e1e`、MIT）。容量を抑えるため、`demo/` フォルダとプレビュー用の画像・動画は省き、元の場所へのリンクを `SKILL.md` の末尾に書いています
+
+ライセンスは `.claude/skill-licenses/` にあります。使わないスキルは、`.claude/skills/` の該当フォルダを消せば外せます。
